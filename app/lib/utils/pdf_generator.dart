@@ -179,6 +179,32 @@ class PdfGenerator {
         ? _buildTiMaterials(report, tail: hasPhotoPage ? null : tail)
         : <pw.Widget>[];
 
+    // Fotos lado a lado (2 por linha), comentario abaixo de cada foto. Elas
+    // comecam logo depois do texto, na mesma pagina, e so passam para a
+    // proxima quando acaba o espaco.
+    final photoRows = <pw.Widget>[
+      for (var i = 0; i < pdfPhotos.length; i += 2)
+        pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Expanded(child: _buildPhotoCell(pdfPhotos[i])),
+            pw.SizedBox(width: 16),
+            pw.Expanded(
+              child: i + 1 < pdfPhotos.length
+                  ? _buildPhotoCell(pdfPhotos[i + 1])
+                  : pw.SizedBox(),
+            ),
+          ],
+        ),
+    ];
+    // A ultima linha de fotos viaja junto com as assinaturas (so quando sao
+    // poucas assinaturas; senao o bloco ficaria maior que a pagina).
+    final attachLastRow = keepTogether && signatureCount <= 4;
+    final rowsBefore = (hasPhotoPage && attachLastRow)
+        ? photoRows.sublist(0, photoRows.length - 1)
+        : photoRows;
+    final photoTitle = _sectionTitle('3. ANEXOS - FOTOS DA VISITA');
+
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
@@ -206,57 +232,34 @@ class PdfGenerator {
               pw.SizedBox(height: 48),
               signatureSection,
             ],
-          ],
-        ],
-      ),
-    );
-
-    if (hasPhotoPage) {
-      // Fotos lado a lado (2 por linha), comentario abaixo de cada foto.
-      final photoRows = <pw.Widget>[
-        for (var i = 0; i < pdfPhotos.length; i += 2)
-          pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Expanded(child: _buildPhotoCell(pdfPhotos[i])),
-              pw.SizedBox(width: 16),
-              pw.Expanded(
-                child: i + 1 < pdfPhotos.length
-                    ? _buildPhotoCell(pdfPhotos[i + 1])
-                    : pw.SizedBox(),
-              ),
+          ] else ...[
+            pw.SizedBox(height: 20),
+            if (rowsBefore.isNotEmpty) ...[
+              // Titulo sempre junto com a primeira linha (nunca sozinho no
+              // fim de uma pagina).
+              atomic([photoTitle, pw.SizedBox(height: 6), rowsBefore.first]),
+              pw.SizedBox(height: 12),
+              for (final row in rowsBefore.skip(1)) ...[
+                row,
+                pw.SizedBox(height: 12),
+              ],
             ],
-          ),
-      ];
-      // A ultima linha de fotos viaja junto com as assinaturas (so quando sao
-      // poucas assinaturas; senao o bloco ficaria maior que a pagina).
-      final attachLastRow = keepTogether && signatureCount <= 4;
-      final rowsBefore = attachLastRow
-          ? photoRows.sublist(0, photoRows.length - 1)
-          : photoRows;
-
-      pdf.addPage(
-        pw.MultiPage(
-          pageFormat: PdfPageFormat.a4,
-          margin: const pw.EdgeInsets.symmetric(horizontal: 32, vertical: 32),
-          build: (pw.Context context) => [
-            _sectionTitle('3. ANEXOS - FOTOS DA VISITA'),
-            pw.SizedBox(height: 6),
-            for (final row in rowsBefore) ...[row, pw.SizedBox(height: 12)],
             if (keepTogether)
               atomic([
+                if (rowsBefore.isEmpty) ...[photoTitle, pw.SizedBox(height: 6)],
                 if (attachLastRow) photoRows.last,
                 pw.SizedBox(height: 40),
                 signatureSection,
               ])
             else ...[
+              if (rowsBefore.isEmpty) ...[photoTitle, pw.SizedBox(height: 6)],
               pw.SizedBox(height: 40),
               signatureSection,
             ],
           ],
-        ),
-      );
-    }
+        ],
+      ),
+    );
 
     return _PdfBuildResult(
       bytes: await pdf.save(),
