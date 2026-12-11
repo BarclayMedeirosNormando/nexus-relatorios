@@ -1,3 +1,4 @@
+import 'image_compress.dart';
 import 'local_store.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -167,6 +168,8 @@ class GoogleSheetsService {
             // No celular/Windows, é um arquivo real
             bytes = await File(path).readAsBytes();
           }
+          // Converte para JPEG leve (HEIC de iPhone, fotos grandes) antes de enviar.
+          bytes = await compressPhotoBytes(bytes);
           fotosBase64Array.add({
             'base64': base64Encode(bytes),
             'nome': 'foto_${report.id}_$i.jpg',
